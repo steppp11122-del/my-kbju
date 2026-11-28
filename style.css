@@ -63,3 +63,6 @@ main{max-width:820px}
   .stat-tile h2{font-size:24px}
   .tool-grid button{flex-basis:100%}
 }
+
+/* 1.0.7 — short, calm backup notices */
+.backup-notice{padding:12px 14px}.backup-notice p{font-size:14px;margin:6px 0 10px}.backup-notice .row{flex-wrap:nowrap}.backup-details{margin-top:12px}.backup-details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;color:var(--accent)}.backup-details summary:after{content:'⌄'}.backup-details[open] summary:after{content:'⌃'}
