@@ -38,6 +38,20 @@ export function fingerprint(p){return canonical({name:norm(p.name),maker:norm(p.
 export function metricOptions(s,m){return s.metrics.filter(x=>x.id===m.id||norm(x.name)===norm(m.name))}
 export function planImport(s,env,choices={}){env=readProducts(env);let ms=clone(s.metrics),mapping=new Map,added=[];for(let m of env.metrics){let cs=metricOptions({...s,metrics:ms},m),compatible=cs.filter(x=>norm(x.name)===norm(m.name)&&conversion(m.unit,x.unit)!==null),selected=choices[m.id]??(cs.length===1&&compatible.length===1?compatible[0].id:'new');if(selected==='new'){let n={...m,active:true};if(ms.some(x=>x.id===n.id))n.id=id();ms.push(n);added.push(n);mapping.set(m.id,[n.id,1])}else{let x=ms.find(x=>x.id===selected),f=x&&conversion(m.unit,x.unit);assert(x&&f!==null,'Несовместимые единицы');mapping.set(m.id,[x.id,f])}}let additions=[],conflicts=[],identical=0,seen=[...s.products];for(let p of env.products){let values={};for(let [k,v] of Object.entries(p.values)){let [nk,f]=mapping.get(k)||[k,1],nv=v===null?null:v*f;assert(!Object.hasOwn(values,nk)||values[nk]===nv,'Конфликт показателей');values[nk]=nv}p={...p,values};if(seen.some(x=>fingerprint(x)===fingerprint(p))){identical++;continue}let matches=s.products.filter(x=>x.id===p.id||(norm(x.name)===norm(p.name)&&norm(x.maker)===norm(p.maker)));if(matches.length)conflicts.push({incoming:p,matches});else additions.push(p);seen.push(p)}return {added,additions,conflicts,identical}}
 export function applyImport(s,plan,choices){s=clone(s);s.metrics.push(...plan.added);let count=0;function add(p){let n={...publicProduct(p),favorite:false,created:now(),uses:0,lastGrams:null,lastUsed:null};if(s.products.some(x=>x.id===n.id))n.id=id();s.products.push(n);count++}for(let p of plan.additions)if(!s.products.some(x=>fingerprint(x)===fingerprint(p)))add(p);for(let c of plan.conflicts){let p=c.incoming,d=choices[p.id]||'skip';if(s.products.some(x=>fingerprint(x)===fingerprint(p)))continue;if(d==='both')add(p);else if(d.startsWith('replace:')){let old=s.products.find(x=>x.id===d.slice(8));assert(old);Object.assign(old,publicProduct({...p,id:old.id}))}}return {state:validate(s),count}}
-export const initialMeta=()=>({newProducts:0,changed:false,lastExternal:Date.now(),dismissUntil:0,levelDismissed:0,externalRevision:null});
+export const initialMeta=()=>({newProducts:0,savedProductIds:[],changed:false,lastExternal:Date.now(),dismissUntil:0,levelDismissed:0,externalRevision:null});
+// Upgrade legacy metadata without changing the database or backup format.
+export function recountProducts(meta,state){
+  if(!Array.isArray(meta.savedProductIds)){
+    const hasCopy=meta.externalRevision!=null;
+    meta.savedProductIds=hasCopy?state.products.filter(p=>meta.newProducts===0||(Number.isFinite(Date.parse(p.created))&&Date.parse(p.created)<=meta.lastExternal)).map(p=>p.id):[];
+  }
+  const saved=new Set(meta.savedProductIds);
+  meta.newProducts=state.products.filter(p=>!saved.has(p.id)).length;
+  return meta;
+}
+export function markProductsCopied(meta,state,revision){
+  Object.assign(meta,initialMeta(),{externalRevision:revision,savedProductIds:state.products.map(p=>p.id)});
+  return meta;
+}
 export function reminder(meta,t=Date.now()){if(!meta.changed)return 0;let age=(t-meta.lastExternal)/86400000,level=meta.newProducts>=30||age>=21?2:meta.newProducts>=10||age>=7?1:0;return t<meta.dismissUntil&&level<=meta.levelDismissed?0:level}
 export function stats(s,from,to,k){let ds=s.days.filter(d=>d.date>=from&&d.date<=to&&entries(d).some(e=>e.eaten)).sort((a,b)=>a.date.localeCompare(b.date)).map(d=>{let t=total(entries(d),k),g=goalsAt(s,d.date)[k];return {date:d.date,...t,goal:g?.value??null}}),sum=ds.reduce((a,d)=>a+d.value,0),withGoal=ds.filter(d=>d.goal>0&&!d.missing);return {days:ds,sum,avg:ds.length?sum/ds.length:null,pct:withGoal.length?withGoal.reduce((a,d)=>a+d.value/d.goal*100,0)/withGoal.length:null,missing:ds.some(d=>d.missing)}}
