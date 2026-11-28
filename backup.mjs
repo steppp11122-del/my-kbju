@@ -1,0 +1,12 @@
+// Optional checksum and password-protected PWA-only format. Standard v1 remains Android-compatible.
+const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
+const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+const b64=b=>{let a=new Uint8Array(b),out='';for(let i=0;i<a.length;i+=16384)out+=String.fromCharCode(...a.subarray(i,i+16384));return btoa(out)};
+const un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+export async function checksum(data){return hex(await crypto.subtle.digest('SHA-256',enc.encode(JSON.stringify(data))))}
+export async function checkedEnvelope(env){return {...env,integrity:{algorithm:'SHA-256',digest:await checksum(env.data)}}}
+export async function verifyEnvelope(env){if(env.integrity!==undefined){if(env.integrity?.algorithm!=='SHA-256'||env.integrity.digest!==await checksum(env.data))throw Error('Контрольная сумма не совпадает. Файл повреждён.')}return env}
+async function key(password,salt,usage){let base=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,[usage])}
+export async function encryptEnvelope(env,password){if(typeof password!=='string'||password.length<8)throw Error('Пароль должен содержать не менее 8 символов');let salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),k=await key(password,salt,'encrypt'),data=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,enc.encode(JSON.stringify(env)));return {format:'my-kbju-encrypted-backup',version:1,kdf:'PBKDF2-SHA256-310000',cipher:'AES-256-GCM',salt:b64(salt),iv:b64(iv),ciphertext:b64(data)}}
+export async function decryptEnvelope(env,password){if(env?.format!=='my-kbju-encrypted-backup'||env.version!==1||env.kdf!=='PBKDF2-SHA256-310000'||env.cipher!=='AES-256-GCM')throw Error('Неподдерживаемый формат шифрования');try{let salt=un64(env.salt),iv=un64(env.iv),data=un64(env.ciphertext);if(salt.length!==16||iv.length!==12||data.length<16)throw Error();let k=await key(password,salt,'decrypt'),plain=await crypto.subtle.decrypt({name:'AES-GCM',iv},k,data);return parseJSON(dec.decode(plain))}catch{throw Error('Неверный пароль или повреждённая резервная копия')}}
+export function parseJSON(text){return JSON.parse(text,(k,v)=>{if(['__proto__','constructor','prototype'].includes(k))throw Error('Недопустимое поле файла');return v})}
