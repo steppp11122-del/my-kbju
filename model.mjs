@@ -1,5 +1,5 @@
 export const macros=['kcal','protein','fat','carbs'], names=['Калории','Белки','Жиры','Углеводы'], colors=['#df9850','#5999e1','#d1b142','#4da88a'];
-export const id=()=>crypto.randomUUID(), clone=structuredClone, norm=s=>s.trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' '), fmt=n=>Number(n.toFixed(2)).toLocaleString('ru-RU',{maximumFractionDigits:2});
+export const id=()=>crypto.randomUUID(), clone=value=>globalThis.structuredClone(value), norm=s=>s.trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' '), fmt=n=>Number(n.toFixed(2)).toLocaleString('ru-RU',{maximumFractionDigits:2});
 export const day=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export function shift(d,n){let t=new Date(d+'T12:00:00');t.setDate(t.getDate()+n);return day(t)}
 export const dateLabel=d=>d.split('-').reverse().join('.'), now=()=>new Date().toISOString();
